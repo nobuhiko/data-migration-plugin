@@ -26,6 +26,11 @@ EC-CUBE 2.x / 3.x / 4.0 / 4.1 のバックアップデータを利用して、EC
 | [メルマガ管理プラグイン](https://www.ec-cube.net/products/detail.php?product_id=1760) | 会員のメールマガジン送付設定を移行 |
 | [ポイントプラグイン](https://www.ec-cube.net/products/detail.php?product_id=1101) | 会員のポイントを移行（2.x と、3.x のポイントプラグインの plg_point_customer） |
 | [ECCUBE2Downloads](https://www.ec-cube.net/products/detail.php?product_id=2935) | ダウンロード商品の移行に対応（下記参照） |
+| 商品レビュー管理(ProductReview42) | 2.x の商品レビュー(dtb_review)。消したものは移さない。表示・非表示はそのまま |
+| おすすめ商品管理(Recommend42) | 2.x のおすすめ商品(dtb_best_products)。並び順もそのまま |
+| 関連商品(RelatedProduct42) | 2.x の関連商品(dtb_recommend_products)とコメント |
+| メーカー管理(Maker42) | 2.x のメーカー(dtb_maker)と、商品のメーカー・メーカー URL(comment1) |
+| メルマガ管理(MailMagazine42) | 2.x のメルマガのテンプレート(HTML のものは HTML 本文に) |
 
 ### ダウンロード商品の移行（ECCUBE2Downloads 連携）
 

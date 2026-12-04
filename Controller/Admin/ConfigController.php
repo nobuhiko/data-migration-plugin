@@ -9,6 +9,7 @@ use Eccube\Util\StringUtil;
 use nobuhiko\BulkInsertQuery\BulkInsertQuery;
 use Plugin\DataMigration43\Form\Type\Admin\ConfigType;
 use Plugin\DataMigration43\Service\DataMigrationService;
+use Plugin\DataMigration43\Service\StandardPluginMigrator;
 use Symfony\Component\Routing\Annotation\Route;
 use Sensio\Bundle\FrameworkExtraBundle\Configuration\Template;
 use Symfony\Component\Filesystem\Filesystem;
@@ -19,6 +20,8 @@ class ConfigController extends AbstractController
     /** @var pluginService */
     protected $pluginService;
     protected $dataMigrationService;
+    /** @var StandardPluginMigrator */
+    protected $standardPluginMigrator;
 
     /** @var array */
     protected $tax_rule = [];
@@ -60,10 +63,12 @@ class ConfigController extends AbstractController
      */
     public function __construct(
         PluginService $pluginService,
-        DataMigrationService $dataMigrationService
+        DataMigrationService $dataMigrationService,
+        StandardPluginMigrator $standardPluginMigrator
     ) {
         $this->pluginService = $pluginService;
         $this->dataMigrationService = $dataMigrationService;
+        $this->standardPluginMigrator = $standardPluginMigrator;
     }
 
     /**
@@ -157,6 +162,13 @@ class ConfigController extends AbstractController
                         'dtb_mail_history'
                     ]);
 
+                    // 2.x の標準機能(メーカー)を、入っている公式プラグインへ。商品が参照するので先に入れる
+                    if ($this->isVersion2()) {
+                        $this->runStandardPluginStep($em, function () use ($em, $csvDir) {
+                            $this->standardPluginMigrator->migrateMakerBeforeProducts($em, $csvDir);
+                        });
+                    }
+
                     // 全データ移行
                     $this->saveCustomer($em, $csvDir);
                     $this->releaseCustomerPhaseMemory();
@@ -164,6 +176,16 @@ class ConfigController extends AbstractController
                     $this->releaseProductPhaseMemory();
                     $this->saveOrder($em, $csvDir);
                     $this->releaseOrderPhaseMemory();
+
+                    // 2.x の標準機能(レビュー・おすすめ・関連商品・メルマガのテンプレート)を、入っている公式プラグインへ
+                    if ($this->isVersion2()) {
+                        $this->runStandardPluginStep($em, function () use ($em, $csvDir) {
+                            $this->standardPluginMigrator->migrateAfterProducts($em, $csvDir);
+                        });
+                        foreach ($this->standardPluginMigrator->getMessages() as $message) {
+                            $this->addSuccess($message, 'admin');
+                        }
+                    }
                 }
 
                 // plg_customerplusの移行処理を作る
@@ -195,6 +217,22 @@ class ConfigController extends AbstractController
         ];
     }
 
+
+    private function isVersion2(): bool
+    {
+        return !$this->dataMigrationService->isVersion('3')
+            && !$this->dataMigrationService->isVersion('4.0/4.1');
+    }
+
+    private function runStandardPluginStep($em, callable $step): void
+    {
+        $platform = $this->dataMigrationService->begin($em);
+        $step();
+        if ($platform == 'mysql') {
+            $em->exec('SET FOREIGN_KEY_CHECKS = 1;');
+        }
+        $em->commit();
+    }
 
     private function saveCustomerAndOrder($em, $csvDir)
     {

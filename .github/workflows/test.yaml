@@ -81,6 +81,12 @@ jobs:
           ref: "main"
           path: "ECCUBE2Downloads"
 
+      - name: Checkout official plugins (4.2/4.3)
+        run: |
+          for r in ProductReview-plugin Recommend-plugin related-product-plugin Maker-plugin mail-magazine-plugin Coupon-plugin; do
+            git clone --depth 1 -b 4.2 https://github.com/EC-CUBE/${r}.git /tmp/official/${r}
+          done
+
       - name: Archive Plugin
         env:
           PLUGIN_CODE: ${{ matrix.plugin_code }}
@@ -95,6 +101,10 @@ jobs:
           mkdir -p /tmp/repos
           cp ${GITHUB_WORKSPACE}/${PLUGIN_CODE}.tar.gz /tmp/repos/${PLUGIN_CODE}.tgz
           cp ${GITHUB_WORKSPACE}/ECCUBE2Downloads.tar.gz /tmp/repos/ECCUBE2Downloads.tgz
+          for d in /tmp/official/*; do
+            code=$(php -r 'echo json_decode(file_get_contents($argv[1]), true)["extra"]["code"];' ${d}/composer.json)
+            (cd ${d} && tar czf /tmp/repos/${code}.tgz --exclude=.git ./*)
+          done
             docker run --name package-api -d -v /tmp/repos:/repos -e MOCK_REPO_DIR=/repos -p 8080:8080 eccube/mock-package-api:composer2
 
       - name: Checkout EC-CUBE
@@ -147,6 +157,11 @@ jobs:
           bin/console eccube:composer:require ec-cube/eccube2downloads
           bin/console cache:clear --no-warmup
           bin/console eccube:plugin:enable --code=ECCUBE2Downloads
+          for pkg in productreview42:ProductReview42 recommend42:Recommend42 relatedproduct42:RelatedProduct42 maker42:Maker42 mailmagazine42:MailMagazine42 coupon42:Coupon42; do
+            bin/console eccube:composer:require ec-cube/${pkg%%:*}
+            bin/console cache:clear --no-warmup
+            bin/console eccube:plugin:enable --code=${pkg##*:}
+          done
           bin/console eccube:composer:require ec-cube/datamigration43
           bin/console cache:clear --no-warmup
           bin/console eccube:plugin:enable --code=${PLUGIN_CODE}
