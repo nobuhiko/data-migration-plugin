@@ -1,6 +1,6 @@
 {
     "name": "ec-cube/datamigration43",
-    "version": "4.4.0",
+    "version": "4.5.0",
     "description": "データ移行プラグイン",
     "type": "eccube-plugin",
     "require": {

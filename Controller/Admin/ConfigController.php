@@ -9,6 +9,9 @@ use Eccube\Util\StringUtil;
 use nobuhiko\BulkInsertQuery\BulkInsertQuery;
 use Plugin\DataMigration43\Form\Type\Admin\ConfigType;
 use Plugin\DataMigration43\Service\DataMigrationService;
+use Plugin\DataMigration43\Service\ProductImageFetcher;
+use Plugin\DataMigration43\Service\StandardPluginMigrator;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 use Sensio\Bundle\FrameworkExtraBundle\Configuration\Template;
 use Symfony\Component\Filesystem\Filesystem;
@@ -19,6 +22,10 @@ class ConfigController extends AbstractController
     /** @var pluginService */
     protected $pluginService;
     protected $dataMigrationService;
+    /** @var StandardPluginMigrator */
+    protected $standardPluginMigrator;
+    /** @var ProductImageFetcher */
+    protected $productImageFetcher;
 
     /** @var array */
     protected $tax_rule = [];
@@ -60,10 +67,14 @@ class ConfigController extends AbstractController
      */
     public function __construct(
         PluginService $pluginService,
-        DataMigrationService $dataMigrationService
+        DataMigrationService $dataMigrationService,
+        StandardPluginMigrator $standardPluginMigrator,
+        ProductImageFetcher $productImageFetcher
     ) {
+        $this->productImageFetcher = $productImageFetcher;
         $this->pluginService = $pluginService;
         $this->dataMigrationService = $dataMigrationService;
+        $this->standardPluginMigrator = $standardPluginMigrator;
     }
 
     /**
@@ -157,6 +168,13 @@ class ConfigController extends AbstractController
                         'dtb_mail_history'
                     ]);
 
+                    // 2.x の標準機能(メーカー)を、入っている公式プラグインへ。商品が参照するので先に入れる
+                    if ($this->isVersion2()) {
+                        $this->runStandardPluginStep($em, function () use ($em, $csvDir) {
+                            $this->standardPluginMigrator->migrateMakerBeforeProducts($em, $csvDir);
+                        });
+                    }
+
                     // 全データ移行
                     $this->saveCustomer($em, $csvDir);
                     $this->releaseCustomerPhaseMemory();
@@ -164,6 +182,16 @@ class ConfigController extends AbstractController
                     $this->releaseProductPhaseMemory();
                     $this->saveOrder($em, $csvDir);
                     $this->releaseOrderPhaseMemory();
+
+                    // 2.x の標準機能(レビュー・おすすめ・関連商品・メルマガのテンプレート)を、入っている公式プラグインへ
+                    if ($this->isVersion2()) {
+                        $this->runStandardPluginStep($em, function () use ($em, $csvDir) {
+                            $this->standardPluginMigrator->migrateAfterProducts($em, $csvDir);
+                        });
+                        foreach ($this->standardPluginMigrator->getMessages() as $message) {
+                            $this->addSuccess($message, 'admin');
+                        }
+                    }
                 }
 
                 // plg_customerplusの移行処理を作る
@@ -192,9 +220,63 @@ class ConfigController extends AbstractController
         return [
             'form' => $form->createView(),
             'max_upload_size' => $this->dataMigrationService->checkUploadSize(),
+            'image_status' => $this->checkProductImages($em),
         ];
     }
 
+
+    /**
+     * 商品画像の登録はあるのに、ファイルが置かれていないものを数える(移したあとに FTP で写す案内のため)。
+     */
+    private function checkProductImages($em): array
+    {
+        $missing = $this->productImageFetcher->findMissing($em);
+
+        return [
+            'dir' => $this->productImageFetcher->getSaveImageDir(),
+            'total' => (int) $em->fetchOne('SELECT COUNT(DISTINCT file_name) FROM dtb_product_image'),
+            'missing_count' => count($missing),
+            'missing_sample' => array_slice($missing, 0, 20),
+        ];
+    }
+
+    /**
+     * 足りない商品画像を、旧サイトから少しずつ取ってくる(画面の JS が、残りが無くなるまで呼ぶ)。
+     *
+     * @Route("/%eccube_admin_route%/datamigration43/fetch_images", name="data_migration43_admin_fetch_images", methods={"POST"})
+     */
+    public function fetchImages(Request $request, Connection $em): JsonResponse
+    {
+        if (!$this->isTokenValid()) {
+            return new JsonResponse(['error' => '画面を開き直してから、もう一度押してください。'], 400);
+        }
+        $skip = $request->request->all('skip');
+        $skip = array_values(array_filter(is_array($skip) ? $skip : [], 'is_string'));
+
+        try {
+            $result = $this->productImageFetcher->fetchMissing($em, (string) $request->request->get('old_url', ''), 30, $skip);
+        } catch (\InvalidArgumentException | \RuntimeException $e) {
+            return new JsonResponse(['error' => $e->getMessage()], 400);
+        }
+
+        return new JsonResponse($result);
+    }
+
+    private function isVersion2(): bool
+    {
+        return !$this->dataMigrationService->isVersion('3')
+            && !$this->dataMigrationService->isVersion('4.0/4.1');
+    }
+
+    private function runStandardPluginStep($em, callable $step): void
+    {
+        $platform = $this->dataMigrationService->begin($em);
+        $step();
+        if ($platform == 'mysql') {
+            $em->exec('SET FOREIGN_KEY_CHECKS = 1;');
+        }
+        $em->commit();
+    }
 
     private function saveCustomerAndOrder($em, $csvDir)
     {
