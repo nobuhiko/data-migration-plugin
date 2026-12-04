@@ -24,7 +24,7 @@ EC-CUBE 2.x / 3.x / 4.0 / 4.1 のバックアップデータを利用して、EC
 | プラグイン | 内容 |
 |---|---|
 | [メルマガ管理プラグイン](https://www.ec-cube.net/products/detail.php?product_id=1760) | 会員のメールマガジン送付設定を移行 |
-| [ポイントプラグイン](https://www.ec-cube.net/products/detail.php?product_id=1101) | 会員のポイントを移行（2.x のみ対応） |
+| [ポイントプラグイン](https://www.ec-cube.net/products/detail.php?product_id=1101) | 会員のポイントを移行（2.x と、3.x のポイントプラグインの plg_point_customer） |
 | [ECCUBE2Downloads](https://www.ec-cube.net/products/detail.php?product_id=2935) | ダウンロード商品の移行に対応（下記参照） |
 
 ### ダウンロード商品の移行（ECCUBE2Downloads 連携）
