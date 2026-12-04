@@ -289,4 +289,11 @@ class ConfigControllerTest extends AbstractAdminWebTestCase
             throw $e;
         }
     }
+    public function test設定画面に商品画像のファイルの案内が出る()
+    {
+        $crawler = $this->client->request('GET', $this->generateUrl('data_migration43_admin_config'));
+        self::assertTrue($this->client->getResponse()->isSuccessful());
+        self::assertStringContainsString('商品画像のファイル', $crawler->text());
+        self::assertStringContainsString('html/upload/save_image/', $crawler->text());
+    }
 }

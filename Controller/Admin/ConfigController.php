@@ -214,9 +214,36 @@ class ConfigController extends AbstractController
         return [
             'form' => $form->createView(),
             'max_upload_size' => $this->dataMigrationService->checkUploadSize(),
+            'image_status' => $this->checkProductImages($em),
         ];
     }
 
+
+    /**
+     * 商品画像の登録はあるのに、ファイルが置かれていないものを数える(移したあとに FTP で写す案内のため)。
+     */
+    private function checkProductImages($em): array
+    {
+        $dir = rtrim((string) $this->eccubeConfig['eccube_save_image_dir'], '/');
+        $fileNames = $em->fetchFirstColumn('SELECT DISTINCT file_name FROM dtb_product_image');
+        $missing = [];
+        foreach ($fileNames as $fileName) {
+            $fileName = (string) $fileName;
+            if ($fileName === '' || strpos($fileName, '..') !== false) {
+                continue;
+            }
+            if (!is_file($dir . '/' . $fileName)) {
+                $missing[] = $fileName;
+            }
+        }
+
+        return [
+            'dir' => $dir,
+            'total' => count($fileNames),
+            'missing_count' => count($missing),
+            'missing_sample' => array_slice($missing, 0, 20),
+        ];
+    }
 
     private function isVersion2(): bool
     {

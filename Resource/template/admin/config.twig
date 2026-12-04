@@ -66,6 +66,7 @@ file that was distributed with this source code.
                                 <li>・受注</li>
                                 <li>・支払方法</li>
                                 <li>・配送方法</li>
+                                <li>・2系から移すときは、移行先に入っている公式プラグインのデータも(商品レビュー・おすすめ商品・関連商品・メーカー・メルマガのテンプレート)</li>
                                 <li>全て上書きします。実施前にバックアップをお取りください。</li>
                                 <li>管理者、会員のログイン情報を移行するためにECCUBE_AUTH_MAGICを旧サイトのAUTH_MAGICで上書きする必要があります、下記を参照にご用意ください。</li>
                             </ul>
@@ -111,6 +112,29 @@ file that was distributed with this source code.
                                     {{ form_errors(form.customer_order_only ) }}
                                 </div>
                             </div>
+                        </div>
+                    </div>
+                    <div class="card rounded border-0 mb-4">
+                        <div class="card-header"><span class="card-title">商品画像のファイル</span></div>
+                        <div class="card-body">
+                            <p>商品画像の登録は移りますが、画像のファイルは移りません。旧サイトの次のフォルダーの中身を、FTP などで新しいサイトの同じ場所へ写してください。</p>
+                            <dl class="row">
+                                <dt class="col-3">旧サイト(2系・3系・4系)</dt><dd class="col-9">html/upload/save_image/</dd>
+                                <dt class="col-3">写す先(このサイト)</dt><dd class="col-9">{{ image_status.dir }}/</dd>
+                            </dl>
+                            {% if image_status.total == 0 %}
+                                <p class="mb-0">まだ商品画像の登録はありません。</p>
+                            {% elseif image_status.missing_count == 0 %}
+                                <div class="alert alert-success mb-0">登録されている商品画像 {{ image_status.total }} 件のファイルは、すべて置かれています。</div>
+                            {% else %}
+                                <div class="alert alert-warning mb-0">
+                                    登録されている商品画像 {{ image_status.total }} 件のうち、{{ image_status.missing_count }} 件のファイルがまだ置かれていません。
+                                    <ul class="mb-0 mt-2">
+                                        {% for name in image_status.missing_sample %}<li>{{ name }}</li>{% endfor %}
+                                        {% if image_status.missing_count > image_status.missing_sample|length %}<li>ほか {{ image_status.missing_count - image_status.missing_sample|length }} 件</li>{% endif %}
+                                    </ul>
+                                </div>
+                            {% endif %}
                         </div>
                     </div>
                 </div>
