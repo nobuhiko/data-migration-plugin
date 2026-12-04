@@ -9,7 +9,9 @@ use Eccube\Util\StringUtil;
 use nobuhiko\BulkInsertQuery\BulkInsertQuery;
 use Plugin\DataMigration43\Form\Type\Admin\ConfigType;
 use Plugin\DataMigration43\Service\DataMigrationService;
+use Plugin\DataMigration43\Service\ProductImageFetcher;
 use Plugin\DataMigration43\Service\StandardPluginMigrator;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 use Sensio\Bundle\FrameworkExtraBundle\Configuration\Template;
 use Symfony\Component\Filesystem\Filesystem;
@@ -22,6 +24,8 @@ class ConfigController extends AbstractController
     protected $dataMigrationService;
     /** @var StandardPluginMigrator */
     protected $standardPluginMigrator;
+    /** @var ProductImageFetcher */
+    protected $productImageFetcher;
 
     /** @var array */
     protected $tax_rule = [];
@@ -64,8 +68,10 @@ class ConfigController extends AbstractController
     public function __construct(
         PluginService $pluginService,
         DataMigrationService $dataMigrationService,
-        StandardPluginMigrator $standardPluginMigrator
+        StandardPluginMigrator $standardPluginMigrator,
+        ProductImageFetcher $productImageFetcher
     ) {
+        $this->productImageFetcher = $productImageFetcher;
         $this->pluginService = $pluginService;
         $this->dataMigrationService = $dataMigrationService;
         $this->standardPluginMigrator = $standardPluginMigrator;
@@ -224,25 +230,36 @@ class ConfigController extends AbstractController
      */
     private function checkProductImages($em): array
     {
-        $dir = rtrim((string) $this->eccubeConfig['eccube_save_image_dir'], '/');
-        $fileNames = $em->fetchFirstColumn('SELECT DISTINCT file_name FROM dtb_product_image');
-        $missing = [];
-        foreach ($fileNames as $fileName) {
-            $fileName = (string) $fileName;
-            if ($fileName === '' || strpos($fileName, '..') !== false) {
-                continue;
-            }
-            if (!is_file($dir . '/' . $fileName)) {
-                $missing[] = $fileName;
-            }
-        }
+        $missing = $this->productImageFetcher->findMissing($em);
 
         return [
-            'dir' => $dir,
-            'total' => count($fileNames),
+            'dir' => $this->productImageFetcher->getSaveImageDir(),
+            'total' => (int) $em->fetchOne('SELECT COUNT(DISTINCT file_name) FROM dtb_product_image'),
             'missing_count' => count($missing),
             'missing_sample' => array_slice($missing, 0, 20),
         ];
+    }
+
+    /**
+     * 足りない商品画像を、旧サイトから少しずつ取ってくる(画面の JS が、残りが無くなるまで呼ぶ)。
+     *
+     * @Route("/%eccube_admin_route%/datamigration43/fetch_images", name="data_migration43_admin_fetch_images", methods={"POST"})
+     */
+    public function fetchImages(Request $request, Connection $em): JsonResponse
+    {
+        if (!$this->isTokenValid()) {
+            return new JsonResponse(['error' => '画面を開き直してから、もう一度押してください。'], 400);
+        }
+        $skip = $request->request->all('skip');
+        $skip = array_values(array_filter(is_array($skip) ? $skip : [], 'is_string'));
+
+        try {
+            $result = $this->productImageFetcher->fetchMissing($em, (string) $request->request->get('old_url', ''), 30, $skip);
+        } catch (\InvalidArgumentException | \RuntimeException $e) {
+            return new JsonResponse(['error' => $e->getMessage()], 400);
+        }
+
+        return new JsonResponse($result);
     }
 
     private function isVersion2(): bool

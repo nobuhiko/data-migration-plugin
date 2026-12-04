@@ -296,4 +296,15 @@ class ConfigControllerTest extends AbstractAdminWebTestCase
         self::assertStringContainsString('商品画像のファイル', $crawler->text());
         self::assertStringContainsString('html/upload/save_image/', $crawler->text());
     }
+
+    public function test画像を取ってくるときURLがhttpでなければ400を返す()
+    {
+        $this->client->request('POST', $this->generateUrl('data_migration43_admin_fetch_images'), [
+            Constant::TOKEN_NAME => 'dummy',
+            'old_url' => 'file:///etc/',
+        ]);
+        self::assertSame(400, $this->client->getResponse()->getStatusCode());
+        $data = json_decode($this->client->getResponse()->getContent(), true);
+        self::assertStringContainsString('http', $data['error']);
+    }
 }

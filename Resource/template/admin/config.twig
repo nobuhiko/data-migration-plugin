@@ -41,6 +41,52 @@ file that was distributed with this source code.
                 $('#download-button').attr('disabled', 'disabled');
                 ImageSpinner.spin(document.getElementById('spinner'));
             });
+
+            $('#fetch-images-button').on('click', function() {
+                var $button = $(this);
+                var $result = $('#fetch-images-result');
+                var oldUrl = $('#fetch-images-url').val();
+                var fetched = 0;
+                var failed = [];
+                $button.prop('disabled', true);
+                $result.removeClass('text-danger').text('取りに行っています…');
+
+                var finish = function(message, isError) {
+                    $button.prop('disabled', false);
+                    $result.toggleClass('text-danger', !!isError).text(message);
+                    if (failed.length) {
+                        var $ul = $('<ul class="mt-2 mb-0"></ul>');
+                        $.each(failed, function(i, name) { $ul.append($('<li></li>').text(name)); });
+                        $result.append($('<div class="mt-2"></div>').text('取れなかったもの ' + failed.length + ' 件(旧サイトに無いか、画像ではありませんでした)')).append($ul);
+                    }
+                };
+
+                var step = function() {
+                    $.ajax({
+                        url: '{{ url('data_migration43_admin_fetch_images') }}',
+                        type: 'POST',
+                        dataType: 'json',
+                        data: {
+                            '{{ constant('Eccube\\Common\\Constant::TOKEN_NAME') }}': '{{ csrf_token(constant('Eccube\\Common\\Constant::TOKEN_NAME')) }}',
+                            old_url: oldUrl,
+                            skip: failed
+                        }
+                    }).done(function(data) {
+                        fetched += data.fetched;
+                        failed = failed.concat(data.failed);
+                        if (data.remaining > 0 && (data.fetched > 0 || data.failed.length > 0)) {
+                            $result.text(fetched + ' 件置きました。残り ' + data.remaining + ' 件…');
+                            step();
+                        } else {
+                            finish(fetched + ' 件置きました。');
+                        }
+                    }).fail(function(xhr) {
+                        var message = (xhr.responseJSON && xhr.responseJSON.error) || '途中で止まりました。もう一度押すと、続きから取りに行きます。';
+                        finish(fetched + ' 件置いたところで止まりました。' + message, true);
+                    });
+                };
+                step();
+            });
         });
     </script>
 {% endblock javascript %}
@@ -133,6 +179,19 @@ file that was distributed with this source code.
                                         {% for name in image_status.missing_sample %}<li>{{ name }}</li>{% endfor %}
                                         {% if image_status.missing_count > image_status.missing_sample|length %}<li>ほか {{ image_status.missing_count - image_status.missing_sample|length }} 件</li>{% endif %}
                                     </ul>
+                                </div>
+                                <div class="mt-4" id="fetch-images">
+                                    <p>旧サイトがまだ開けるなら、ここから取ってくることもできます。旧サイトの save_image フォルダーの URL を入れてください。</p>
+                                    <div class="form-row align-items-center">
+                                        <div class="col-8">
+                                            <input type="url" class="form-control" id="fetch-images-url" placeholder="https://旧サイト/upload/save_image/">
+                                        </div>
+                                        <div class="col-auto">
+                                            <button type="button" class="btn btn-ec-regular" id="fetch-images-button">足りない画像を取ってくる</button>
+                                        </div>
+                                    </div>
+                                    <small class="form-text text-muted">登録にある名前のファイルだけを取りに行きます。置いてあるファイルは上書きしません。中身が画像でないものは置きません。</small>
+                                    <div class="mt-2" id="fetch-images-result"></div>
                                 </div>
                             {% endif %}
                         </div>
