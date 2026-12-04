@@ -37,6 +37,27 @@ EC-CUBE 2.x / 3.x / 4.0 / 4.1 のバックアップデータを利用して、EC
 
 ECCUBE2Downloads がインストールされていない場合、ダウンロード商品は移行されません。
 
+## 旧 URL の転送(EC-CUBE 2.x から移したお店)
+
+移行したあとも、検索結果やブックマークに残っている 2.x の URL から来た人を、4 系の同じページへ 301 で転送します。商品 ID とカテゴリ ID はそのまま移るので、商品ページはそのまま同じ商品に届きます。
+
+| 2.x の URL | 転送先 |
+|---|---|
+| /products/detail.php?product_id=N | /products/detail/N |
+| /products/list.php?category_id=N | /products/list?category_id=N |
+| /cart/index.php | /cart |
+| /mypage/index.php・/mypage/login.php | /mypage/・/mypage/login |
+| /entry/index.php・/entry/kiyaku.php | /entry・/help/agreement |
+| /contact/index.php | /contact |
+| /abouts/index.php | /help/about |
+| /order/index.php | /help/tradelaw |
+| /guide/privacy.php・/guide/index.php | /help/privacy・/help/guide |
+
+- 2.x を `/html/` の下に置いていたお店の URL(`/html/products/detail.php?...`)も転送します
+- 見つからない(404 になる)GET のリクエストだけを見るので、今あるページには影響しません
+- 転送はプラグインが有効なあいだだけ動きます。移行が済んでも、プラグインは無効にしないでください
+- 3.x・4.0・4.1 は商品ページの URL が 4.3 と同じなので、転送は要りません
+
 ## 移行できないデータ
 
 - カート（dtb_cart, dtb_cart_item）
