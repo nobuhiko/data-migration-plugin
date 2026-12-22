@@ -5,7 +5,6 @@ namespace Plugin\DataMigration43\Service;
 use Eccube\Common\EccubeConfig;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Logging\Middleware;
-use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\DependencyInjection\ParameterBag\ParameterBagInterface;
 
 class DataMigrationService
@@ -507,32 +506,6 @@ class DataMigrationService
         $sql = "SELECT COUNT(*) FROM dtb_plugin WHERE code = ?";
         $count = $em->fetchOne($sql, [$code]);
         return $count > 0;
-    }
-
-    /**
-     * 置くだけレコメンド(RecommendBlock)が有効なら、「一緒に買われている商品」を全注文から数え直す。
-     * 移行は SQL で直接書くので、注文が入ったときの数え足しが働かない。
-     * 数え直しに失敗しても、移行そのものは済んでいるので止めない(あとで RecommendBlock の設定画面からも数え直せる)。
-     *
-     * @return bool 数え直したか
-     */
-    public function rebuildRecommendBlock($em, EntityManagerInterface $entityManager)
-    {
-        $indexer = 'Plugin\\RecommendBlock\\Service\\Indexer';
-        if (!$em->fetchOne('SELECT COUNT(*) FROM dtb_plugin WHERE code = ? AND enabled = ?', ['RecommendBlock', true], [\PDO::PARAM_STR, \PDO::PARAM_BOOL])
-            || !class_exists($indexer)) {
-            return false;
-        }
-
-        try {
-            (new $indexer($entityManager))->rebuildBought();
-        } catch (\Throwable $e) {
-            log_error('[DataMigration43] 「一緒に買われている商品」の数え直しに失敗しました', ['message' => $e->getMessage()]);
-
-            return false;
-        }
-
-        return true;
     }
 
     /**
