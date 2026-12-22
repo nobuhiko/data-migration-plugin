@@ -49,6 +49,9 @@ class LinkedPluginMigrator extends AbstractPluginMigrator
     {
         $this->run($em, 'RecommendBlock', function () {
             $indexer = 'Plugin\\RecommendBlock\\Service\\Indexer';
+            if (!class_exists($indexer)) {
+                return;
+            }
             (new $indexer($this->entityManager))->rebuildBought();
             $this->messages[] = '移した注文から「一緒に買われている商品」を数え直しました(置くだけレコメンド)。';
         });
@@ -82,6 +85,9 @@ class LinkedPluginMigrator extends AbstractPluginMigrator
         }
 
         $reviewClass = 'Plugin\\Review42\\Entity\\Review';
+        if (!class_exists($reviewClass)) {
+            return;
+        }
         // 前に取り込んだレビューの付いていた商品も、星を数え直す
         $reviewed = array_fill_keys(array_column($this->entityManager->createQuery(
             'SELECT DISTINCT IDENTITY(r.Product) AS id FROM ' . $reviewClass . ' r WHERE r.source = :source'
@@ -132,6 +138,10 @@ class LinkedPluginMigrator extends AbstractPluginMigrator
 
     private function migrateCalendar(string $csvDir): void
     {
+        $dayClass = 'Plugin\\DeliveryCalendar42\\Entity\\Day';
+        if (!class_exists($dayClass)) {
+            return;
+        }
         $changed = false;
 
         // 2.x の定休日(曜日。0 = 日 … 6 = 土 を | でつないである)
@@ -145,7 +155,6 @@ class LinkedPluginMigrator extends AbstractPluginMigrator
         }
 
         // 4.1 の定休日カレンダー(日付。UTC で入っている)。過ぎた日は要らない
-        $dayClass = 'Plugin\\DeliveryCalendar42\\Entity\\Day';
         $today = date('Y-m-d');
         $days = [];
         foreach ($this->readCsv($csvDir . 'dtb_calendar.csv') as $r) {

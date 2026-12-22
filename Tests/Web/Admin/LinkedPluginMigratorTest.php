@@ -84,12 +84,14 @@ class LinkedPluginMigratorTest extends AbstractAdminWebTestCase
         $em = $this->entityManager;
         $em->clear();
 
-        $planner = new \Plugin\ShippingLabel42\Service\ShipPlanner($em, $em->getRepository(\Eccube\Entity\Plugin::class));
+        $plannerClass = 'Plugin\\ShippingLabel42\\Service\\ShipPlanner';
+        self::assertTrue(class_exists($plannerClass));
+        $planner = new $plannerClass($em, $em->getRepository(\Eccube\Entity\Plugin::class));
         self::assertSame([2], array_map(function ($Shipping) {
             return $Shipping->getOrder()->getId();
         }, $planner->pending()));
 
-        $receiptStatuses = $em->getRepository(\Plugin\Receipt42\Entity\Config::class)->get()->getOrderStatusIds();
+        $receiptStatuses = $em->getRepository('Plugin\\Receipt42\\Entity\\Config')->get()->getOrderStatusIds();
         self::assertContains($em->find(Order::class, 1)->getOrderStatus()->getId(), $receiptStatuses);
 
         $Guest = $em->find(Order::class, 2);
