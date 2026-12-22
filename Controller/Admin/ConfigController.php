@@ -9,6 +9,7 @@ use Eccube\Util\StringUtil;
 use nobuhiko\BulkInsertQuery\BulkInsertQuery;
 use Plugin\DataMigration43\Form\Type\Admin\ConfigType;
 use Plugin\DataMigration43\Service\DataMigrationService;
+use Plugin\DataMigration43\Service\PluginLinks;
 use Plugin\DataMigration43\Service\ProductImageFetcher;
 use Plugin\DataMigration43\Service\StandardPluginMigrator;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -19,6 +20,13 @@ use Symfony\Component\HttpFoundation\Request;
 
 class ConfigController extends AbstractController
 {
+    /** 一緒に入れると増えること(外の一覧が取れないときに出す) */
+    const LINKS = [
+        ['code' => 'RecommendBlock', 'name' => '置くだけレコメンド', 'gives' => '移した過去の注文から「一緒に買われている商品」を出す', 'icon' => 'fa-th-large'],
+    ];
+
+    /** @var PluginLinks */
+    protected $pluginLinks;
     /** @var pluginService */
     protected $pluginService;
     protected $dataMigrationService;
@@ -69,8 +77,10 @@ class ConfigController extends AbstractController
         PluginService $pluginService,
         DataMigrationService $dataMigrationService,
         StandardPluginMigrator $standardPluginMigrator,
-        ProductImageFetcher $productImageFetcher
+        ProductImageFetcher $productImageFetcher,
+        PluginLinks $pluginLinks
     ) {
+        $this->pluginLinks = $pluginLinks;
         $this->productImageFetcher = $productImageFetcher;
         $this->pluginService = $pluginService;
         $this->dataMigrationService = $dataMigrationService;
@@ -200,6 +210,11 @@ class ConfigController extends AbstractController
                 }
             }
 
+            // 移した注文から「一緒に買われている商品」を数え直す(置くだけレコメンドが入っているとき)
+            if ($this->dataMigrationService->rebuildRecommendBlock($em, $this->entityManager)) {
+                $this->addSuccess('移した注文から「一緒に買われている商品」を数え直しました(置くだけレコメンド)。', 'admin');
+            }
+
             // 削除
             $fs = new Filesystem();
             $fs->remove($tmpDir);
@@ -221,6 +236,7 @@ class ConfigController extends AbstractController
             'form' => $form->createView(),
             'max_upload_size' => $this->dataMigrationService->checkUploadSize(),
             'image_status' => $this->checkProductImages($em),
+            'links' => $this->pluginLinks->build(self::LINKS),
         ];
     }
 
