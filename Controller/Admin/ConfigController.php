@@ -9,6 +9,8 @@ use Eccube\Util\StringUtil;
 use nobuhiko\BulkInsertQuery\BulkInsertQuery;
 use Plugin\DataMigration43\Form\Type\Admin\ConfigType;
 use Plugin\DataMigration43\Service\DataMigrationService;
+use Plugin\DataMigration43\Service\LinkedPluginMigrator;
+use Plugin\DataMigration43\Service\PluginLinks;
 use Plugin\DataMigration43\Service\ProductImageFetcher;
 use Plugin\DataMigration43\Service\StandardPluginMigrator;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -19,6 +21,21 @@ use Symfony\Component\HttpFoundation\Request;
 
 class ConfigController extends AbstractController
 {
+    /** 一緒に入れると増えること(外の一覧が取れないときに出す) */
+    const LINKS = [
+        ['code' => 'RecommendBlock', 'name' => '置くだけレコメンド', 'gives' => '移した過去の注文から「一緒に買われている商品」を出す', 'icon' => 'fa-th-large'],
+        ['code' => 'Review42', 'name' => 'レビュー', 'gives' => '前のお店のレビューと星を引き継ぐ', 'icon' => 'fa-star'],
+        ['code' => 'DeliveryCalendar42', 'name' => 'お届け日カレンダー', 'gives' => '前のお店の定休日を引き継いで、お届け日を決める', 'icon' => 'fa-calendar'],
+        ['code' => 'ShippingLabel42', 'name' => '送り状・追跡番号', 'gives' => '移した未発送の注文も、今日出す荷物に並ぶ', 'icon' => 'fa-truck'],
+        ['code' => 'Receipt42', 'name' => '領収書', 'gives' => '前のお店の注文にも領収書を出せる', 'icon' => 'fa-file-text-o'],
+        ['code' => 'GuestMypage42', 'name' => 'ゲストのマイページ', 'gives' => '前のお店で会員にならずに買った人も、注文を見られる', 'icon' => 'fa-user'],
+    ];
+
+    /** @var LinkedPluginMigrator */
+    protected $linkedPluginMigrator;
+
+    /** @var PluginLinks */
+    protected $pluginLinks;
     /** @var pluginService */
     protected $pluginService;
     protected $dataMigrationService;
@@ -69,8 +86,12 @@ class ConfigController extends AbstractController
         PluginService $pluginService,
         DataMigrationService $dataMigrationService,
         StandardPluginMigrator $standardPluginMigrator,
-        ProductImageFetcher $productImageFetcher
+        ProductImageFetcher $productImageFetcher,
+        PluginLinks $pluginLinks,
+        LinkedPluginMigrator $linkedPluginMigrator
     ) {
+        $this->linkedPluginMigrator = $linkedPluginMigrator;
+        $this->pluginLinks = $pluginLinks;
         $this->productImageFetcher = $productImageFetcher;
         $this->pluginService = $pluginService;
         $this->dataMigrationService = $dataMigrationService;
@@ -200,6 +221,16 @@ class ConfigController extends AbstractController
                 }
             }
 
+            // つながるプラグインへ引き継ぐ。会員・受注だけの移行(4.0/4.1 には無い)では、注文の数え直しだけをする
+            if ($form['customer_order_only']->getData() && !$this->dataMigrationService->isVersion('4.0/4.1')) {
+                $this->linkedPluginMigrator->rebuildRecommend($em);
+            } else {
+                $this->linkedPluginMigrator->migrate($em, $csvDir);
+            }
+            foreach ($this->linkedPluginMigrator->getMessages() as $message) {
+                $this->addSuccess($message, 'admin');
+            }
+
             // 削除
             $fs = new Filesystem();
             $fs->remove($tmpDir);
@@ -221,6 +252,7 @@ class ConfigController extends AbstractController
             'form' => $form->createView(),
             'max_upload_size' => $this->dataMigrationService->checkUploadSize(),
             'image_status' => $this->checkProductImages($em),
+            'links' => $this->pluginLinks->build(self::LINKS),
         ];
     }
 
